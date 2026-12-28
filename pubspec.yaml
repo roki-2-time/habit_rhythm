@@ -1,0 +1,32 @@
+name: habit_rhythm
+description: Daily habit tracker with streaks and reminders.
+publish_to: 'none'
+version: 1.1.0+2
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_bloc: ^8.1.6
+  shared_preferences: 2.3.2
+  dio: ^5.7.0
+  retrofit: 4.4.2
+  firebase_core: ^3.15.2
+  firebase_auth: ^5.7.0
+  cloud_firestore: ^5.6.12
+  cloud_functions: ^5.6.2
+  firebase_messaging: ^15.2.10
+  file_selector: ^1.1.0
+  geolocator: ^14.2.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.4.13
+  retrofit_generator: ^9.1.5
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/habit-cover.jpg
