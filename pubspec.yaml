@@ -1,7 +1,7 @@
 name: habit_rhythm
 description: Daily habit tracker with streaks and reminders.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:
@@ -16,7 +16,6 @@ dependencies:
   firebase_core: ^3.15.2
   firebase_auth: ^5.7.0
   cloud_firestore: ^5.6.12
-  cloud_functions: ^5.6.2
   firebase_messaging: ^15.2.10
   file_selector: ^1.1.0
   geolocator: ^14.2.0

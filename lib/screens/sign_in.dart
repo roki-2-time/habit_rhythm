@@ -66,6 +66,16 @@ class _SignInState extends State<SignIn> {
           'Enable Email/Password in Firebase Authentication.'),
       'weak-password' => tr(context, 'Введите более надёжный пароль.',
           'Сенімдірек құпиясөз енгізіңіз.', 'Choose a stronger password.'),
+      'server-not-configured' => tr(
+          context,
+          'Сервер отправки кодов ещё не подключён.',
+          'Код жіберу сервері әлі қосылмаған.',
+          'The email verification server has not been configured.'),
+      'resource-exhausted' => tr(
+          context,
+          'Лимит регистраций. Попробуйте позже.',
+          'Тіркелу шегіне жеттіңіз. Кейінірек қайталаңыз.',
+          'Registration limit reached. Try again later.'),
       null => null,
       _ => tr(
           context,

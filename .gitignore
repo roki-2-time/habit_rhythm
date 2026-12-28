@@ -54,3 +54,5 @@ app.*.map.json
 /functions/node_modules/
 /functions/.env*
 /functions/.secret.local
+/apps-script/.clasp.json
+/apps-script/FirebaseConfig.gs

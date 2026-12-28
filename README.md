@@ -35,8 +35,8 @@ Flutter-проект по теме 2 «Трекер привычек с сери
 | lib/repositories/habit_repository.dart | Локальное хранилище и CRUD по пути users/{uid}/habits/{id} |
 | lib/cubit/auth_cubit.dart | Вход по паролю, вызовы функций отправки и проверки кода, вход с подтверждённым токеном |
 | lib/screens/email_code.dart | Ввод шестизначного кода, повторная отправка и ошибки |
-| functions/index.js | Привязка адреса при регистрации, отправка кода через Gmail SMTP и выдача подтверждённого токена |
-| functions/otp.js | Генерация кода, срок действия, ограничение отправок и попыток |
+| apps-script/Code.gs | Привязка адреса, отправка через MailApp, проверка кода и подпись токена |
+| lib/services/email_code_service.dart | HTTP-соединение клиента с Apps Script |
 | firestore.rules | Доступ к профилю и привычкам после подтверждения кода |
 | lib/services/weather.dart | DTO, параметры запроса и аннотации Retrofit |
 | lib/screens/home.dart | Четыре вкладки с IndexedStack, анимации прогресса и отметки |
@@ -54,39 +54,23 @@ Flutter-проект по теме 2 «Трекер привычек с сери
 
 Для облачного входа в Chrome зарегистрируйте в том же Firebase-проекте веб-приложение и поместите **web-firebase.local.json** в папку **web/**. Flutter загрузит его при обычном запуске Chrome. Можно также передать настройки при сборке через **--dart-define-from-file=web-firebase.local.json**. Используйте ключи **FIREBASE_WEB_API_KEY**, **FIREBASE_WEB_APP_ID**, **FIREBASE_WEB_SENDER_ID**, **FIREBASE_WEB_PROJECT_ID** и **FIREBASE_WEB_AUTH_DOMAIN** из настроек веб-приложения. Android-файл google-services.json используется при сборке Android. В Chrome без веб-конфигурации доступен деморежим. Android-напоминание запланировано на устройство, с которого запускалось приложение. Даты выполнения считаются по местному календарю устройства.
 
-## Подтверждение входа по email
+## Подтверждение входа по email на Spark
 
-После входа или регистрации по паролю Firebase Functions отправляет шестизначный код на адрес, который сервер закрепил за аккаунтом. Код действует 10 минут и принимается один раз. Сервер разрешает до пяти проверок на код и до пяти отправок в час с интервалом в минуту. Данные Firestore доступны с подтверждённой сессией. При переходе на новые правила пользователям со старыми сессиями по паролю потребуется подтвердить вход.
+Firebase Authentication проверяет пароль, а Google Apps Script отправляет одноразовый код через MailApp. Сервер отправляет код на адрес, закреплённый за аккаунтом, и выдаёт токен Firebase после проверки. Код действует 10 минут. На один код доступно пять попыток. Интервал между отправками составляет минуту, максимум пять писем в час на аккаунт.
 
-Для развёртывания нужен Firebase-проект на плане **Blaze**, доступ к его настройкам и аккаунт Gmail для отправки писем.
+В качестве отправителя используется Google-аккаунт, опубликовавший веб-приложение. Для обычного Gmail действует лимит Apps Script до 100 получателей в сутки. [Лимиты Apps Script](https://developers.google.com/apps-script/guides/services/quotas)
 
-1. Включите защиту от перечисления адресов email в настройках Firebase Authentication. Она также требует подтверждения нового email при смене адреса. Убедитесь, что настройка действует до открытия облачного входа. [Инструкция Google](https://docs.cloud.google.com/identity-platform/docs/admin/email-enumeration-protection)
-2. На Gmail-аккаунте отправителя включите двухэтапную проверку и создайте пароль приложения. Сохраните его напрямую в Secret Manager через Firebase CLI. [Инструкция Google](https://support.google.com/accounts/answer/185833)
-3. Откройте терминал в корне проекта. В командах замените `PROJECT_ID` на ID Firebase-проекта из конфигурации приложения. При настройке `EMAIL_OTP_KEY` введите случайную строку из 64 шестнадцатеричных знаков. Её можно сгенерировать командой `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Храните оба значения в Secret Manager.
+1. Включите Email/Password и Cloud Firestore в проекте Firebase. Оставьте тариф Spark.
+2. В Firebase-проекте создайте сервисный аккаунт для подписи токенов без проектных ролей. Включите IAM Credentials API. Выдайте аккаунту, который публикует скрипт, роль **Service Account Token Creator** только на этом сервисном аккаунте. Обновите значения PROJECT_ID и SIGNER в серверном файле при переносе на другой проект. [Подпись токенов Firebase](https://firebase.google.com/docs/auth/admin/create-custom-tokens)
+3. Создайте отдельный Google Apps Script и добавьте файлы из папки **apps-script**. В файл **FirebaseConfig.gs** добавьте определение **FIREBASE_API_KEY** со значением API-ключа веб-клиента из настроек этого Firebase-проекта. Включите отображение манифеста в настройках Apps Script и замените его содержимое файлом **appsscript.json**.
+4. В редакторе выполните **setupHabitRhythm** от имени владельца и подтвердите разрешения Google. Функция переносит адреса существующих пользователей в закрытую коллекцию, создаёт ключ для кодов и проверяет доступ к подписи. Она не отправляет писем. Новые регистрации через приложение закрепляют адрес автоматически.
+5. Опубликуйте скрипт как веб-приложение от своего имени с доступом **Все**. Скопируйте HTTPS-адрес, заканчивающийся на **/exec**. В приложении передайте его как параметр сборки ниже.
+6. Проверьте вход с адресом владельца тестового аккаунта. Опубликуйте правила Firestore перед выдачей приложения пользователям. Они разрешают облачный доступ только после прохождения второго шага.
 
-   ```text
-   firebase login
-   firebase functions:secrets:set GMAIL_APP_PASSWORD --project PROJECT_ID
-   firebase functions:secrets:set EMAIL_OTP_KEY --project PROJECT_ID
-   firebase deploy --only functions --project PROJECT_ID
-   ```
+    firebase deploy --only firestore:rules --project PROJECT_ID
+    flutter build apk --release --dart-define=HABIT_EMAIL_ENDPOINT=URL_EXEC
 
-   Если Firebase CLI запросит `GMAIL_SENDER`, введите полный Gmail-адрес отправителя. Для выпуска подтверждённого Firebase-токена сервисному аккаунту функции проверки нужна возможность подписывать токены. При ошибке `iam.serviceAccounts.signBlob` выдайте ему роль **Service Account Token Creator** на используемом аккаунте подписи. [Настройка подписи Firebase](https://firebase.google.com/docs/auth/admin/create-custom-tokens)
-
-4. Если в проекте уже есть пользователи, проверьте их текущие адреса и заполните серверные привязки один раз до публикации правил. Запустите миграцию с административными Application Default Credentials проекта, например после `gcloud auth application-default login` из учётной записи с доступом к Firebase Authentication и Firestore. Скрипт добавляет отсутствующие привязки. Для новых аккаунтов это делает функция регистрации.
-
-   ```text
-   npm --prefix functions ci
-   node functions/scripts/backfill-email-identities.js PROJECT_ID
-   firebase deploy --only firestore:rules --project PROJECT_ID
-   ```
-
-   Для пустого проекта достаточно последней команды.
-
-5. Проверьте вход с тестовым адресом Gmail. После пароля должно прийти письмо. Неверный код должен оставлять экран подтверждения открытым, верный — открывать привычки. После выхода снова потребуется подтверждение.
-
-Коллекции `_habitEmailOtp` и `_habitEmailIdentities` закрыты для клиентского доступа. Изменение адреса в Firebase Auth само по себе оставляет адрес второго шага прежним. Перепривязка требует участия администратора и проверки владельца аккаунта. Для автоматической уборки кодов можно настроить Firestore TTL по полю `deleteAfter` коллекции `_habitEmailOtp`.
-
+Серверные коллекции **_habitEmailIdentities** и **_habitEmailOtp** закрыты для клиента. Смена email в Firebase Auth не меняет привязанный адрес второго шага. Перепривязку выполняет администратор после проверки владельца аккаунта.
 ## Команды проверки
 
 ```text
@@ -94,8 +78,7 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build web
-npm --prefix functions ci
-npm --prefix functions test
+node --test apps-script/otp.test.cjs
 ```
 
 Клиент Retrofit уже сгенерирован. После изменения его API выполните **dart run build_runner build**.

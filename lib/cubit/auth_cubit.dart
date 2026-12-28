@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../services/email_code_service.dart';
 
 class AuthState {
   const AuthState({
@@ -25,7 +26,7 @@ class AuthState {
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(this.auth, this.functions)
+  AuthCubit(this.auth, this.emailCodes)
       : super(AuthState(checking: auth != null)) {
     _subscription = auth?.idTokenChanges().listen((user) {
       if (!isClosed && !state.busy) unawaited(_restore(user));
@@ -33,7 +34,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   final FirebaseAuth? auth;
-  final FirebaseFunctions? functions;
+  final EmailCodeService? emailCodes;
   StreamSubscription<User?>? _subscription;
   int _revision = 0;
 
@@ -87,15 +88,20 @@ class AuthCubit extends Cubit<AuthState> {
     ++_revision;
     emit(const AuthState(busy: true));
     try {
-      final credential = register
-          ? await service.createUserWithEmailAndPassword(
-              email: email, password: password)
-          : await service.signInWithEmailAndPassword(
-              email: email, password: password);
+      if (register) {
+        await emailCodes!
+            .call('register', {'email': email, 'password': password});
+      }
+      final credential = await service.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
       final user = credential.user;
       if (user == null) throw StateError('Firebase returned no user.');
       if (!isClosed) await _sendCode(user, language);
     } on FirebaseAuthException catch (error) {
+      if (!isClosed) emit(AuthState(error: error.code));
+    } on EmailCodeException catch (error) {
       if (!isClosed) emit(AuthState(error: error.code));
     } catch (_) {
       if (!isClosed) emit(const AuthState(error: 'unknown'));
@@ -113,12 +119,12 @@ class AuthCubit extends Cubit<AuthState> {
     emit(AuthState(pendingUser: user, challengeId: previous, busy: true));
     try {
       final challenge = await _call(
-        'sendHabitEmailCode',
+        'send',
         {'language': language},
         'challengeId',
       );
       if (!isClosed) emit(AuthState(pendingUser: user, challengeId: challenge));
-    } on FirebaseFunctionsException catch (error) {
+    } on EmailCodeException catch (error) {
       if (!isClosed) {
         emit(AuthState(
           pendingUser: user,
@@ -145,7 +151,7 @@ class AuthCubit extends Cubit<AuthState> {
     emit(AuthState(pendingUser: user, challengeId: challenge, busy: true));
     try {
       final token = await _call(
-        'verifyHabitEmailCode',
+        'verify',
         {'challengeId': challenge, 'code': code},
         'token',
       );
@@ -160,7 +166,7 @@ class AuthCubit extends Cubit<AuthState> {
         return;
       }
       if (!isClosed) emit(AuthState(user: confirmed));
-    } on FirebaseFunctionsException catch (error) {
+    } on EmailCodeException catch (error) {
       if (!isClosed) {
         final needsNewCode = error.code == 'failed-precondition' ||
             error.code == 'resource-exhausted';
@@ -185,10 +191,12 @@ class AuthCubit extends Cubit<AuthState> {
     Map<String, String> payload,
     String key,
   ) async {
-    final result = await functions?.httpsCallable(name).call(payload);
-    final data = result?.data;
-    if (data is Map && data[key] is String) return data[key] as String;
-    throw StateError('Firebase returned an invalid verification response.');
+    final token = await auth?.currentUser?.getIdToken();
+    if (token == null) throw const EmailCodeException('unauthenticated');
+    final result = await emailCodes!.call(name, {...payload, 'idToken': token});
+    final value = result[key];
+    if (value is String && value.isNotEmpty) return value;
+    throw const EmailCodeException('unavailable');
   }
 
   Future<void> signOut() async {
@@ -224,6 +232,7 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> close() async {
     ++_revision;
     await _subscription?.cancel();
+    emailCodes?.close();
     return super.close();
   }
 }

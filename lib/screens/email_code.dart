@@ -170,6 +170,11 @@ class _EmailCodeState extends State<EmailCode> {
             'Письмо не отправилось. Повторите через минуту.',
             'Хат жіберілмеді. Бір минуттан кейін қайталаңыз.',
             'The email could not be sent. Try again in a minute.'),
+        'send-server-not-configured' || 'verify-server-not-configured' => tr(
+            context,
+            'Сервер отправки кодов ещё не подключён.',
+            'Код жіберу сервері әлі қосылмаған.',
+            'The email verification server has not been configured.'),
         'send-failed-precondition' => tr(
             context,
             'Адрес для кода ещё не настроен. Попробуйте чуть позже.',

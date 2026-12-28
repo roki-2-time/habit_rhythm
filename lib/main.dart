@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'cubit/auth_cubit.dart';
 import 'cubit/settings_cubit.dart';
+import 'services/email_code_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -125,7 +125,14 @@ class RhythmApp extends StatelessWidget {
       providers: [
         BlocProvider(create: (_) {
           final auth = firebaseAuth();
-          return AuthCubit(auth, auth == null ? null : FirebaseFunctions.instance);
+          return AuthCubit(
+            auth,
+            auth == null
+                ? null
+                : EmailCodeService(
+                    const String.fromEnvironment('HABIT_EMAIL_ENDPOINT'),
+                  ),
+          );
         }),
         BlocProvider(create: (_) => SettingsCubit(preferences)),
       ],
